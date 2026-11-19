@@ -1,0 +1,7 @@
+# Only the static export and nginx config belong in the image build context.
+**
+!Containerfile
+!nginx/
+!nginx/default.conf
+!out/
+!out/**

@@ -18,7 +18,7 @@ lint:
     npm run lint
 
 build-static:
-    npm run build:data
+    # npm's prebuild step generates the data exactly once.
     NEXT_PUBLIC_BUILD_TIMESTAMP="$(date -Iseconds)" npm run build
 
 build-image:
@@ -38,12 +38,20 @@ build-image:
     docker push "${image}:${datetime_tag}"
 
 update-data:
-    cd portugal-running-data && git pull origin main
-    git add portugal-running-data
-    git commit -m "updated portugal-running-data submodule" || true
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [[ -n "${PORTUGAL_RUNNING_SYNC_COMMIT:-}" ]]; then
+        test "$(git -C portugal-running-data rev-parse HEAD)" = "$PORTUGAL_RUNNING_SYNC_COMMIT"
+    else
+        git -C portugal-running-data pull --ff-only origin main
+    fi
+    git add -- portugal-running-data
+    if ! git diff --cached --quiet; then
+        git commit -m "updated portugal-running-data submodule"
+    fi
 
 build: update-data build-static build-image
     git push
 
 ci: build
-    ssh diogo464@prod podman run -itd --restart=always -p 42157:80 --pull=always --name portugal-running-calendar --replace cr.d464.sh/portugal-running-calendar:latest
+    ssh -o BatchMode=yes diogo464@prod podman run -d --restart=always -p 42157:80 --pull=always --name portugal-running-calendar --replace cr.d464.sh/portugal-running-calendar:latest
