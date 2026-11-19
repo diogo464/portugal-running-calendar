@@ -1,48 +1,20 @@
+'use client'
+
 import { Moon, Sun } from "lucide-react"
-import { Button } from "@/components/ui/button"
 import { useTheme } from "@/hooks/useTheme"
 
 export function ThemeToggle() {
-  const { theme, setTheme } = useTheme()
-
-  const toggleTheme = () => {
-    if (theme === "light") {
-      setTheme("dark")
-    } else if (theme === "dark") {
-      setTheme("system")
-    } else {
-      setTheme("light")
-    }
-  }
-
-  const getIcon = () => {
-    if (theme === "dark") {
-      return <Moon className="h-4 w-4" />
-    }
-    return <Sun className="h-4 w-4" />
-  }
-
-  const getLabel = () => {
-    switch (theme) {
-      case "light":
-        return "Modo claro"
-      case "dark":
-        return "Modo escuro"
-      case "system":
-        return "Sistema"
-      default:
-        return "Tema"
-    }
-  }
+  const { resolvedTheme, setTheme } = useTheme()
+  const isDark = resolvedTheme === "dark"
 
   return (
-    <Button
-      variant="outline"
-      size="icon"
-      onClick={toggleTheme}
-      title={getLabel()}
+    <button
+      type="button"
+      onClick={() => setTheme(isDark ? "light" : "dark")}
+      aria-label={isDark ? "Mudar para tema claro" : "Mudar para tema escuro"}
+      className="size-11 rounded-[10px] border border-border bg-surface text-foreground flex items-center justify-center hover:bg-subtle"
     >
-      {getIcon()}
-    </Button>
+      {isDark ? <Moon className="size-[18px]" aria-hidden="true" /> : <Sun className="size-[18px]" aria-hidden="true" />}
+    </button>
   )
 }

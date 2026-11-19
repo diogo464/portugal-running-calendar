@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import test from 'node:test'
-import { adaptHtmlEvent, descriptionHtml, isHtmlEventData, processHtmlEvent, readEventInput } from './html-event'
+import { adaptHtmlEvent, descriptionHtml, processHtmlEvent, readEventInput, resolveDistrict, DistrictShape } from './html-event'
 
 const data = {
   id: 123, slug: 'race', title: 'Corrida', url: 'https://example.com/eventos/race/',
@@ -17,12 +17,87 @@ const data = {
 test('new data maps to calendar schema without changing calendar days', () => {
   const event = adaptHtmlEvent(data, ['/image/cover.webp'])
   assert.equal(event.date, '2026-11-29')
+  assert.equal(event.date_end, null)
   assert.deepEqual(event.coordinates, { lat: 38.7, lon: -9.1 })
-  assert.equal(event.location, 'Lisboa')
-  assert.equal(event.page, data.url)
+  assert.deepEqual(event.location, { name: 'Lisboa', street_address: null, locality: 'Lisboa', region: null, country: 'PT' })
+  assert.equal(event.source_url, data.url)
+  assert.equal(event.registration_url, null)
   assert.equal(event.lastmod, data.modified_at)
   assert.deepEqual(event.images, ['/image/cover.webp'])
+  assert.deepEqual(event.subevents, [])
   assert.equal(event.district_code, null)
+})
+
+test('subevents and price phases are normalized to explicit nulls', () => {
+  const event = adaptHtmlEvent({ ...data, subevents: [{
+    name: 'Meia Maratona (21 km)', date: '2026-11-29', time: '10:00',
+    pricing: [
+      { name: '1ª Fase', price: '22,00 €', until: '2026-06-08' },
+      { name: 'Natal', price: '10 €', after: '2026-12-01', until: '2026-12-31', after_inclusive: true },
+      { name: null, price: 'Gratuito', until: null, after: null },
+    ],
+  }] }, [])
+  assert.deepEqual(event.subevents[0], {
+    name: 'Meia Maratona (21 km)', date: '2026-11-29', date_end: null, time: '10:00', times: [],
+    start_note: null, notes: [],
+    pricing: [
+      { name: '1ª Fase', price: '22,00 €', until: '2026-06-08', after: null, after_inclusive: false },
+      { name: 'Natal', price: '10 €', until: '2026-12-31', after: '2026-12-01', after_inclusive: true },
+      { name: null, price: 'Gratuito', until: null, after: null, after_inclusive: false },
+    ],
+  })
+})
+
+test('free-text start times are kept as a note, not as a clock time', () => {
+  const event = adaptHtmlEvent({ ...data, subevents: [
+    { name: 'A', date: null, time: 'Vários horários', pricing: [], schedule_notes: ['2432m D+'] },
+    { name: 'B', date: null, time: null, times: ['10:00', '10:15'], pricing: [] },
+    { name: 'C', date: null, time: '25:00', pricing: [] },
+  ] }, [])
+  assert.deepEqual(event.subevents.map(s => [s.time, s.times, s.start_note, s.notes]), [
+    [null, [], 'Vários horários', ['2432m D+']],
+    [null, ['10:00', '10:15'], null, []],
+    [null, [], '25:00', []],
+  ])
+})
+
+test('invalid links are dropped instead of published or failing the build', () => {
+  const event = adaptHtmlEvent({ ...data, event_url: 'javascript:alert(1)', results_url: 'http://Trilhos%20do%20Burel%202025',
+    registration_url: 'not a url', regulations_url: 'https://example.com/r.pdf' }, [])
+  assert.deepEqual([event.event_url, event.results_url, event.registration_url, event.regulations_url],
+    [null, null, null, 'https://example.com/r.pdf'])
+})
+
+test('FAQ entries are carried through', () => {
+  const faq = [{ question: 'Quando?', answer: 'Domingo.' }]
+  assert.deepEqual(adaptHtmlEvent({ ...data, faq }, []).faq, faq)
+  assert.deepEqual(adaptHtmlEvent(data, []).faq, [])
+  assert.throws(() => adaptHtmlEvent({ ...data, faq: [{ question: '', answer: 'x' }] }, []))
+})
+
+test('districts come from the published region, then from coordinates', () => {
+  const square = (x: number, y: number) => ({ type: 'GeometryCollection', geometries: [
+    { type: 'Polygon', coordinates: [[[x, y], [x + 1, y], [x + 1, y + 1], [x, y + 1], [x, y]]] },
+  ] })
+  const districts: DistrictShape[] = [
+    { code: 7, name: 'Évora', geo_shape: square(0, 0) },
+    { code: 11, name: 'Lisboa', geo_shape: square(10, 10) },
+    { code: 20, name: 'Açores', geo_shape: square(20, 20) },
+    { code: 30, name: 'Madeira', geo_shape: square(30, 30) },
+  ]
+  const loc = { name: null, street_address: null, locality: null, region: null, country: 'PT' }
+  assert.equal(resolveDistrict({ ...loc, region: 'evora' }, { lat: 10.5, lon: 10.5 }, districts), 7)
+  assert.equal(resolveDistrict(loc, { lat: 10.5, lon: 10.5 }, districts), 11)
+  assert.equal(resolveDistrict({ ...loc, country: null }, { lat: 0.5, lon: 0.5 }, districts), 7)
+  assert.equal(resolveDistrict(loc, { lat: 5, lon: 5 }, districts), null)
+  assert.equal(resolveDistrict({ ...loc, country: 'ES', region: 'Lisboa' }, null, districts), null)
+  assert.equal(adaptHtmlEvent({ ...data, location: { ...data.location, region: 'Lisboa' } }, [], null, districts).district_code, 11)
+  assert.equal(resolveDistrict({ ...loc, country: null, name: 'Estremoz, Évora' }, null, districts), 7)
+  assert.equal(resolveDistrict({ ...loc, country: null, street_address: 'Sintra (Lisboa)' }, null, districts), 11)
+  assert.equal(resolveDistrict({ ...loc, country: null, name: 'Madrid, Espanha' }, null, districts), null)
+  assert.equal(resolveDistrict({ ...loc, region: 'Ilha da Madeira' }, null, districts), 30)
+  assert.equal(resolveDistrict({ ...loc, region: 'Ilha de São Miguel' }, null, districts), 20)
+  assert.equal(resolveDistrict({ ...loc, region: 'Ilha da Bahia' }, null, districts), null)
 })
 
 test('plain descriptions are escaped before entering the HTML renderer', () => {
@@ -40,18 +115,12 @@ test('unknown coordinates remain absent and sitemap marker takes precedence', ()
 
 test('malformed data and URLs fail rather than being silently omitted', () => {
   for (const change of [{ date: '2026-02-31' }, { coordinates: { latitude: 91, longitude: 0 } },
-    { title: null }, { categories: ['new-category'] }, { event_url: 'javascript:alert(1)' }]) {
+    { title: null }, { categories: ['new-category'] }]) {
     assert.throws(() => adaptHtmlEvent({ ...data, ...change }, []))
   }
   for (const stamp of ['yesterday', '2026-02-31', '2026-02-31T00:00:00Z']) {
     assert.throws(() => adaptHtmlEvent(data, [], stamp))
   }
-})
-
-test('legacy WordPress metadata still selects the old adapter', () => {
-  assert.equal(isHtmlEventData({ title: { rendered: 'Legacy' } }), false)
-  assert.equal(isHtmlEventData(data), true)
-  assert.equal(isHtmlEventData({ date_start: null, title: null }), true)
 })
 
 test('bare archived HTML is not mistaken for a damaged published event', async () => {

@@ -1,6 +1,7 @@
 import { Metadata } from 'next'
 import { CalendarView } from '@/components/CalendarView'
 import { getSiteUrl } from '@/lib/utils'
+import { getAllDistricts } from '@/lib/server-utils'
 import { getSiteConfig } from '@/lib/site-config'
 
 // Generate metadata for calendar page SEO
@@ -25,7 +26,7 @@ export const metadata: Metadata = {
     locale: 'pt_PT',
     images: [
       {
-        url: `${getSiteUrl()}/og-calendar.png`,
+        url: `${getSiteUrl()}/og-default.png`,
         width: 1200,
         height: 630,
         alt: siteConfig.name ? `${siteConfig.name} - Calendário Anual de Eventos` : 'Calendário Anual de Eventos'
@@ -36,7 +37,7 @@ export const metadata: Metadata = {
     card: 'summary_large_image',
     title: siteConfig.name ? `Calendário Anual de Eventos | ${siteConfig.name}` : 'Calendário Anual de Eventos',
     description: 'Visualize todos os eventos de corrida em Portugal no calendário anual.',
-    images: [`${getSiteUrl()}/og-calendar.png`]
+    images: [`${getSiteUrl()}/og-default.png`]
   },
   robots: {
     index: true,
@@ -51,7 +52,9 @@ export const metadata: Metadata = {
   },
 }
 
-export default function CalendarPage() {
+export default async function CalendarPage() {
+  const districts = (await getAllDistricts()).map(({ code, name }) => ({ code, name })).sort((a, b) => a.name.localeCompare(b.name, 'pt'))
+
   return (
     <>
       {/* JSON-LD Structured Data for calendar page */}
@@ -84,7 +87,7 @@ export default function CalendarPage() {
       />
       
       {/* Calendar view with client-side data fetching */}
-      <CalendarView />
+      <CalendarView districts={districts} />
     </>
   )
 }

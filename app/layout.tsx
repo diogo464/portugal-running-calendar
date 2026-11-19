@@ -1,23 +1,30 @@
-import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import { Inter } from "next/font/google";
 import Script from "next/script";
 import "./globals.css";
 import { ThemeProvider } from "@/hooks/useTheme";
 import { FilterProvider } from "@/hooks/useFilterContext";
+import { SavedEventsProvider } from "@/hooks/useSavedEvents";
+import { getSiteUrl } from "@/lib/utils";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
+const inter = Inter({
+  variable: "--font-inter",
   subsets: ["latin"],
 });
 
 export const metadata: Metadata = {
-  title: "Eventos de Corrida",
-  description: "Descubra os próximos eventos de corrida em Portugal",
+  metadataBase: new URL(getSiteUrl()),
+  title: "Portugal Run Calendar — provas de corrida em Portugal",
+  description: "Calendário de provas de corrida em Portugal: datas, distâncias, preços e inscrições de corridas, trails, meias maratonas e maratonas.",
+  applicationName: "Portugal Run Calendar",
+  formatDetection: { telephone: false, email: false, address: false },
+  openGraph: {
+    siteName: "Portugal Run Calendar",
+    locale: "pt_PT",
+    type: "website",
+    images: ["/og-default.png"],
+  },
+  twitter: { card: "summary_large_image" },
   manifest: "/manifest.json",
   icons: {
     icon: [
@@ -30,16 +37,23 @@ export const metadata: Metadata = {
   },
 };
 
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#FFFFFF" },
+    { media: "(prefers-color-scheme: dark)", color: "#18181B" },
+  ],
+};
+
 export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="pt" suppressHydrationWarning>
+    <html lang="pt-PT" suppressHydrationWarning>
       <head />
       <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased`}
+        className={`${inter.variable} antialiased`}
       >
         {/* Google Analytics */}
         <Script
@@ -56,11 +70,11 @@ export default function RootLayout({
         </Script>
 
         <ThemeProvider defaultTheme="system" storageKey="portugal-running-theme">
-          <FilterProvider>
-            <div className="min-h-screen bg-background text-foreground">
+          <SavedEventsProvider>
+            <FilterProvider>
               {children}
-            </div>
-          </FilterProvider>
+            </FilterProvider>
+          </SavedEventsProvider>
         </ThemeProvider>
       </body>
     </html>

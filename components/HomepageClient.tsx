@@ -1,91 +1,108 @@
-"use client"
+'use client'
 
-import { useState, useEffect, useMemo } from "react"
-import { Event, EventFilters, PaginationState } from "@/lib/types"
-import { filterEvents } from "@/lib/utils"
-import { useSavedEvents } from "@/hooks/useSavedEvents"
-import { useFilterContext } from "@/hooks/useFilterContext"
-import { EventFilters as EventFiltersComponent } from "@/components/EventFilters"
-import { EventList } from "@/components/EventList"
+import { useEffect, useMemo, useRef, useState } from "react"
+import { EventSummary, ListFilters } from "@/lib/types"
+import { countActiveFilters, distanceToEvent, filterListEvents, pluralProvas, sortByDate } from "@/lib/event-utils"
+import { useEvents } from "@/hooks/useEvents"
+import { useToday } from "@/hooks/useToday"
+import { useFilterLocation } from "@/hooks/useFilterLocation"
+import { defaultListFilters, useFilterContext } from "@/hooks/useFilterContext"
 import { PageLayout } from "@/components/PageLayout"
-import { useUpcomingEvents } from "@/hooks/useUpcomingEvents"
+import { EventDayGroup, groupByDay } from "@/components/EventDayGroup"
+import { PAGE_SIZE, pageCount, Pagination } from "@/components/Pagination"
+import { DistrictOption, ListFiltersPanel } from "@/components/ListFiltersPanel"
 
 interface HomepageClientProps {
-  initialEvents: Event[]
+  initialEvents: EventSummary[]
+  districts: DistrictOption[]
 }
 
-export function HomepageClient({ initialEvents }: HomepageClientProps) {
-  const { savedEventIds, toggleSave } = useSavedEvents()
+
+export function HomepageClient({ initialEvents, districts }: HomepageClientProps) {
+  const today = useToday()
+  const { events: allEvents, loading } = useEvents()
   const { getFilters, setFilters } = useFilterContext()
+  const filters = getFilters('lista')
+  const setList = (next: ListFilters) => setFilters('lista', next)
+  const location = useFilterLocation(filters, setList)
 
-  // Use server-rendered events
-  const { events: fullEvents, loading } = useUpcomingEvents();
-  const events = !loading && fullEvents.length > 0 ? fullEvents : initialEvents;
+  const [page, setPage] = useState(1)
+  const listTop = useRef<HTMLElement>(null)
 
-  // Get filters from context
-  const filters = getFilters('lista') as EventFilters
+  useEffect(() => setPage(1), [filters])
 
-  const [pagination, setPagination] = useState<PaginationState>({
-    currentPage: 1,
-    itemsPerPage: 12,
-    totalItems: 0
-  })
+  const events = loading ? initialEvents : allEvents
 
-  // Filter events based on current filters
-  const filteredEvents = useMemo(() => {
-    return filterEvents(events, filters)
-  }, [events, filters])
+  const results = useMemo(
+    () => today ? sortByDate(filterListEvents(events, filters, today)) : events,
+    [events, filters, today]
+  )
 
-  // Paginate filtered events
-  const paginatedEvents = useMemo(() => {
-    const totalItems = filteredEvents.length
-    const startIndex = (pagination.currentPage - 1) * pagination.itemsPerPage
-    const currentPageEvents = filteredEvents.slice(startIndex, startIndex + pagination.itemsPerPage)
+  const totalPages = pageCount(results.length)
+  const pageEvents = results.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
+  const dayTotals = useMemo(() => {
+    const totals = new Map<string, number>()
+    for (const event of results) totals.set(event.date, (totals.get(event.date) ?? 0) + 1)
+    return totals
+  }, [results])
 
-    setPagination(prev => ({ ...prev, totalItems }))
-
-    return currentPageEvents
-  }, [filteredEvents, pagination.currentPage, pagination.itemsPerPage])
-
-  // Reset to first page when filters change
-  useEffect(() => {
-    setPagination(prev => ({ ...prev, currentPage: 1 }))
-  }, [filters])
-
-  const handleFiltersChange = (newFilters: EventFilters) => {
-    setFilters('lista', newFilters)
+  const changePage = (next: number) => {
+    setPage(next)
+    listTop.current?.scrollIntoView({ block: "start" })
   }
 
-  const handlePageChange = (page: number) => {
-    setPagination(prev => ({ ...prev, currentPage: page }))
+  const clearFilters = () => {
+    location.reset()
+    setList(defaultListFilters)
   }
 
   return (
-    <PageLayout savedEventIds={savedEventIds}>
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 mt-6">
-        {/* Filters sidebar */}
-        <div className="lg:col-span-1">
-          <div className="sticky top-6">
-            <EventFiltersComponent
-              filters={filters}
-              onFiltersChange={handleFiltersChange}
-              events={events}
-            />
-          </div>
-        </div>
+    <PageLayout>
+      <h1 className="sr-only">Provas de corrida em Portugal</h1>
 
-        {/* Main content */}
-        <div className="lg:col-span-3">
-          <EventList
-            events={paginatedEvents}
-            loading={false}
-            pagination={pagination}
-            savedEventIds={savedEventIds}
-            onToggleSave={toggleSave}
-            onPageChange={handlePageChange}
-          />
-        </div>
+      <div className="mx-auto max-w-[1260px] px-4 sm:px-6 pt-8 pb-12 flex flex-wrap gap-8 items-start">
+        <ListFiltersPanel
+          filters={filters}
+          onChange={setList}
+          onClear={clearFilters}
+          districts={districts}
+          activeCount={countActiveFilters(filters)}
+          location={location}
+        />
+
+        <main ref={listTop} className="flex-[999_1_560px] min-w-0 flex flex-col gap-9 scroll-mt-6">
+          {today && results.length === 0 && !loading && (
+            <div className="bg-surface border border-border rounded-2xl p-8 flex flex-col items-start gap-3">
+              <h2 className="m-0 font-display text-xl font-semibold">Nenhuma prova encontrada</h2>
+              <p className="m-0 text-muted-foreground">Experimente alargar o período ou remover alguns filtros.</p>
+              <button type="button" onClick={clearFilters} className="min-h-11 px-4 rounded-[10px] bg-inverse text-inverse-foreground text-sm font-semibold">
+                Limpar filtros
+              </button>
+            </div>
+          )}
+
+          {groupByDay(pageEvents).map(group => (
+            <EventDayGroup
+              key={group.day}
+              group={group}
+              today={today}
+              dayTotal={dayTotals.get(group.day)}
+              distanceKm={event => distanceToEvent(event, filters)}
+            />
+          ))}
+
+          {results.length > 0 && (
+            <div className="flex flex-col items-center gap-3 pt-2">
+              <Pagination page={page} totalPages={totalPages} onChange={changePage} />
+              <span className="text-[13px] text-muted-foreground">
+                {totalPages > 1 && `Página ${page} de ${totalPages} · `}
+                {pluralProvas(results.length)} no total
+              </span>
+            </div>
+          )}
+        </main>
       </div>
     </PageLayout>
   )
 }
+

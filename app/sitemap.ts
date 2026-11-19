@@ -1,42 +1,27 @@
 export const dynamic = 'force-static'
-export const revalidate = 3600
 
 import { MetadataRoute } from 'next'
-import { getAllEventUrls } from '@/lib/server-utils'
+import { getAllEvents } from '@/lib/server-utils'
 import { getSiteUrl } from '@/lib/utils'
+
+function lastModified(value: string): Date | undefined {
+  const date = new Date(value)
+  return value && !Number.isNaN(date.getTime()) ? date : undefined
+}
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = getSiteUrl()
-  
-  // Get all event URLs
-  const eventUrls = await getAllEventUrls()
-  
-  // Static pages
-  const staticPages: MetadataRoute.Sitemap = [
-    {
-      url: baseUrl,
-      lastModified: new Date(),
-      changeFrequency: 'daily',
-      priority: 1.0,
-    },
-    {
-      url: `${baseUrl}/saved`,
-      lastModified: new Date(),
-      changeFrequency: 'weekly',
-      priority: 0.3,
-    },
-  ]
-  
-  // Event pages
-  const eventPages: MetadataRoute.Sitemap = eventUrls.map(event => ({
-    url: `${baseUrl}/event/${event.slug}`,
-    lastModified: event.lastModified || new Date(),
-    changeFrequency: 'weekly' as const,
-    priority: 0.8,
-  }))
-  
+  const events = await getAllEvents()
+  const newest = events.map(e => lastModified(e.lastmod)).filter((d): d is Date => !!d)
+    .reduce<Date | undefined>((a, b) => (!a || b > a ? b : a), undefined)
+
   return [
-    ...staticPages,
-    ...eventPages,
+    { url: baseUrl, lastModified: newest },
+    { url: `${baseUrl}/calendar`, lastModified: newest },
+    { url: `${baseUrl}/map`, lastModified: newest },
+    ...events.map(event => ({
+      url: `${baseUrl}/event/${event.slug}`,
+      lastModified: lastModified(event.lastmod),
+    })),
   ]
 }

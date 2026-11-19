@@ -1,52 +1,44 @@
 'use client'
 
-import { useState, useMemo, useEffect } from 'react'
-import { Event, PaginationState } from '@/lib/types'
-import { District } from '@/lib/district-types'
+import { useState, useMemo, useEffect, useRef } from 'react'
+import { EventSummary } from '@/lib/types'
 import { useFilterContext } from '@/hooks/useFilterContext'
+import { useToday } from '@/hooks/useToday'
+import { useEvents } from '@/hooks/useEvents'
 import { DistrictMap } from '@/components/DistrictMap'
 import { MapFilters } from '@/components/MapFilters'
-import { EventList } from '@/components/EventList'
+import { EventRow } from '@/components/EventRow'
+import { Header } from '@/components/Header'
+import { Footer } from '@/components/Footer'
 import { PageLayout } from '@/components/PageLayout'
+import { DistrictOption } from '@/components/ListFiltersPanel'
 import { useBreakpoint } from '@/hooks/useBreakpoint'
-import { useSavedEvents } from '@/hooks/useSavedEvents'
+import { pluralProvas } from '@/lib/event-utils'
+import { PAGE_SIZE, pageCount, Pagination } from '@/components/Pagination'
 
 interface MapPageClientProps {
-  initialEvents: Event[]
-  districts: District[]
+  initialEvents: EventSummary[]
+  districts: DistrictOption[]
 }
-
 
 export function MapPageClient({ initialEvents, districts }: MapPageClientProps) {
   const { getFilters, setFilters } = useFilterContext()
-
-  // Use server-rendered events
-  const events = initialEvents
-
-  // Get filters from context
-  const filters = getFilters('mapa') as {
-    eventCategories: import('@/lib/types').EventCategory[]
-    dateRange: import('@/lib/types').EventFilters['dateRange']
-    selectedDistricts: number[]
-  }
+  const today = useToday()
+  const { events: allEvents, loading } = useEvents()
+  // Prerendered HTML carries the first upcoming events; the rest load from events.json.
+  const events = useMemo(
+    () => loading || !today ? initialEvents : allEvents.filter(e => (e.date_end ?? e.date) >= today),
+    [loading, today, initialEvents, allEvents]
+  )
+  const filters = getFilters('mapa')
   const selectedDistricts = filters.selectedDistricts
-
-  // Use server-rendered districts
   const { isMobile } = useBreakpoint()
-  const { savedEventIds, toggleSave } = useSavedEvents()
+  const [page, setPage] = useState(1)
+  const listTop = useRef<HTMLDivElement>(null)
 
-  const [pagination, setPagination] = useState<PaginationState>({
-    currentPage: 1,
-    itemsPerPage: 12,
-    totalItems: 0
-  })
-
-  // Create district names lookup from districts array
   const districtNames = useMemo(() => {
     const names: Record<number, string> = {}
-    districts.forEach(district => {
-      names[district.code] = district.name
-    })
+    districts.forEach(district => { names[district.code] = district.name })
     return names
   }, [districts])
 
@@ -54,24 +46,14 @@ export function MapPageClient({ initialEvents, districts }: MapPageClientProps) 
     const newSelectedDistricts = selectedDistricts.includes(districtCode)
       ? selectedDistricts.filter(d => d !== districtCode)
       : [...selectedDistricts, districtCode]
-
     setFilters('mapa', { ...filters, selectedDistricts: newSelectedDistricts })
   }
 
-  const handleFiltersChange = (newFilters: typeof filters) => {
-    setFilters('mapa', newFilters)
-  }
-
-  // Filter events based on current filters
   const filteredEvents = useMemo(() => {
     return events.filter(event => {
-      // Event category filter
       const eventTypeMatch = filters.eventCategories.length === 0 ||
-        event.categories.some(category =>
-          filters.eventCategories.includes(category)
-        )
+        event.categories.some(category => filters.eventCategories.includes(category))
 
-      // Date filter (simplified - would need proper date logic)
       let dateMatch = true
       if (filters.dateRange !== 'anytime' && event.date) {
         const eventDate = new Date(event.date)
@@ -97,108 +79,86 @@ export function MapPageClient({ initialEvents, districts }: MapPageClientProps) 
         }
       }
 
-      // District filter
       const districtMatch = filters.selectedDistricts.length === 0 ||
-        (event.district_code && filters.selectedDistricts.includes(event.district_code))
+        (event.district_code !== null && filters.selectedDistricts.includes(event.district_code))
 
       return eventTypeMatch && dateMatch && districtMatch
     })
   }, [events, filters])
 
-  // Update totalItems when filteredEvents change
-  useEffect(() => {
-    setPagination(prev => ({
-      ...prev,
-      totalItems: filteredEvents.length,
-      currentPage: prev.currentPage > Math.ceil(filteredEvents.length / prev.itemsPerPage)
-        ? 1
-        : prev.currentPage
-    }))
-  }, [filteredEvents.length])
+  useEffect(() => setPage(1), [filters])
 
-  // Calculate paginated events
-  const paginatedEvents = useMemo(() => {
-    const startIndex = (pagination.currentPage - 1) * pagination.itemsPerPage
-    const endIndex = startIndex + pagination.itemsPerPage
-    return filteredEvents.slice(startIndex, endIndex)
-  }, [filteredEvents, pagination.currentPage, pagination.itemsPerPage])
-
-  const handlePageChange = (page: number) => {
-    setPagination(prev => ({ ...prev, currentPage: page }))
+  const totalPages = pageCount(filteredEvents.length)
+  const changePage = (next: number) => {
+    setPage(next)
+    listTop.current?.scrollIntoView({ block: 'start' })
   }
 
+  const results = (
+    <div ref={listTop} className="flex flex-col gap-3 scroll-mt-6">
+      <div className="flex items-baseline justify-between gap-2">
+        <h2 className="m-0 font-display text-xl font-semibold">
+          {selectedDistricts.length === 0 ? 'Todas as provas' : selectedDistricts.map(d => districtNames[d]).join(', ')}
+        </h2>
+        <span className="text-sm text-muted-foreground">{pluralProvas(filteredEvents.length)}</span>
+      </div>
+      {filteredEvents.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map(event => (
+        <EventRow key={event.id} event={event} today={today} showDate />
+      ))}
+      {totalPages > 1 && (
+        <div className="flex flex-col items-center gap-3 pt-2">
+          <Pagination page={page} totalPages={totalPages} onChange={changePage} />
+          <span className="text-[13px] text-muted-foreground">Página {page} de {totalPages}</span>
+        </div>
+      )}
+    </div>
+  )
+
+  const filtersPanel = (
+    <MapFilters
+      filters={filters}
+      onFiltersChange={next => setFilters('mapa', next)}
+      districtNames={districtNames}
+    />
+  )
 
   if (isMobile) {
-    // Mobile layout: stacked vertically
     return (
-      <PageLayout savedEventIds={savedEventIds} className="space-y-4">
-        <div className="space-y-4 mt-6">
-          <MapFilters
-            filters={filters}
-            onFiltersChange={handleFiltersChange}
-            districtNames={districtNames}
-          />
-
+      <PageLayout>
+        <h1 className="sr-only">Mapa de provas de corrida por distrito</h1>
+        <div className="px-4 py-6 flex flex-col gap-4">
+          <div className="bg-surface border border-border rounded-2xl p-5">{filtersPanel}</div>
           <DistrictMap
             selectedDistricts={selectedDistricts}
             onDistrictSelect={handleDistrictSelect}
-            className="h-64 w-full"
+            className="h-72 w-full rounded-2xl overflow-hidden border border-border"
           />
-
-          <div>
-            <EventList
-              events={paginatedEvents}
-              loading={false}
-              pagination={pagination}
-              savedEventIds={savedEventIds}
-              onToggleSave={toggleSave}
-              onPageChange={handlePageChange}
-            />
-          </div>
+          {results}
         </div>
       </PageLayout>
     )
   }
 
-  // Desktop layout: sidebar + map and events side by side
   return (
-    <PageLayout savedEventIds={savedEventIds} variant="fullscreen" className="flex overflow-hidden">
-      {/* Sidebar with filters */}
-      <div className="w-80 border-r bg-background overflow-y-auto">
-        <div className="p-6">
-          <MapFilters
-            filters={filters}
-            onFiltersChange={handleFiltersChange}
-            districtNames={districtNames}
-          />
-        </div>
-      </div>
-
-      {/* Main content: Map and Events side by side */}
-      <div className="flex-1 flex">
-        {/* Map - takes up 45% of remaining width */}
-        <div className="w-[45%] border-r">
+    <div className="h-screen flex flex-col bg-background text-foreground">
+      <Header />
+      <h1 className="sr-only">Mapa de provas de corrida por distrito</h1>
+      <div className="flex-1 min-h-0 flex">
+        <aside aria-label="Filtros" className="w-80 shrink-0 border-r border-border bg-surface overflow-y-auto p-6">
+          {filtersPanel}
+        </aside>
+        <div className="w-[45%] border-r border-border">
           <DistrictMap
             selectedDistricts={selectedDistricts}
             onDistrictSelect={handleDistrictSelect}
             className="h-full w-full"
           />
         </div>
-
-        {/* Events list - takes up 55% of remaining width */}
-        <div className="w-[55%] bg-background flex flex-col">
-          <div className="flex-1 overflow-y-auto p-6">
-            <EventList
-              events={paginatedEvents}
-              loading={false}
-              pagination={pagination}
-              savedEventIds={savedEventIds}
-              onToggleSave={toggleSave}
-              onPageChange={handlePageChange}
-            />
-          </div>
-        </div>
+        <main className="flex-1 min-w-0 overflow-y-auto p-6">
+          {results}
+        </main>
       </div>
-    </PageLayout>
+      <Footer />
+    </div>
   )
 }

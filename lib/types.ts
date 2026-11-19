@@ -90,69 +90,157 @@ export function EventCircuitFromDisplayName(name: string): EventCircuit {
   return EventCircuitDisplayNameLookup[name]
 }
 
-// Coordinates schema for lat/lon coordinates
 export const CoordinatesSchema = z.object({
   lat: z.number(),
   lon: z.number()
 })
 
-// Event schema matching the actual JSON structure
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Must be YYYY-MM-DD format")
+
+export const PricePhaseSchema = z.object({
+  name: z.string().nullable(),
+  // Source text, e.g. "22,00 €" or "10.00 € + 1 bem alimentar"
+  price: z.string(),
+  // Inclusive last day
+  until: isoDate.nullable(),
+  // Exclusive first day, unless after_inclusive
+  after: isoDate.nullable(),
+  after_inclusive: z.boolean(),
+})
+
+export const SubeventSchema = z.object({
+  name: z.string(),
+  date: isoDate.nullable(),
+  date_end: isoDate.nullable(),
+  time: z.string().nullable(),
+  times: z.array(z.string()),
+  // Free-text start when the source has no HH:MM time, e.g. "Vários horários"
+  start_note: z.string().nullable(),
+  // Short facts such as "2432m D+"
+  notes: z.array(z.string()),
+  pricing: z.array(PricePhaseSchema),
+})
+
+export const FaqEntrySchema = z.object({
+  question: z.string(),
+  answer: z.string(),
+})
+
+export const EventLocationSchema = z.object({
+  name: z.string().nullable(),
+  street_address: z.string().nullable(),
+  locality: z.string().nullable(),
+  region: z.string().nullable(),
+  country: z.string().nullable(),
+})
+
 export const EventSchema = z.object({
   id: z.number(),
   slug: z.string(),
   name: z.string().min(1, "Event name is required"),
-  location: z.string().nullable(),
-  coordinates: CoordinatesSchema.nullable(),
-  country: z.string().nullable(),
-  locality: z.string().nullable(),
+  date: isoDate,
+  date_end: isoDate.nullable(),
+  lastmod: z.string(),
   categories: z.array(z.enum(EventCategory)),
+  circuits: z.array(z.enum(EventCircuit)),
   images: z.array(z.string()),
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Must be YYYY-MM-DD format"),
-  lastmod: z.string(), // TODO: parse as date
-  circuits: z.array(z.enum(EventCircuit)), // Array of any to match current empty arrays
+  // Escaped HTML paragraphs
   description: z.string(),
   description_short: z.string().nullable(),
-  page: z.string().nullable(),
-  district_code: z.number().nullable().optional()
+  organizer: z.string().nullable(),
+  location: EventLocationSchema,
+  coordinates: CoordinatesSchema.nullable(),
+  district_code: z.number().nullable(),
+  terrain_profile: z.string().nullable(),
+  surface_type: z.string().nullable(),
+  logistics_support: z.string().nullable(),
+  source_url: z.string(),
+  event_url: z.string().nullable(),
+  registration_url: z.string().nullable(),
+  results_url: z.string().nullable(),
+  regulations_url: z.string().nullable(),
+  subevents: z.array(SubeventSchema),
+  faq: z.array(FaqEntrySchema),
 })
 
-// Array of events schema
 export const EventsArraySchema = z.array(EventSchema)
 
-// Inferred TypeScript types
+// What list pages download: everything except the detail-page-only fields.
+export const EventSummarySchema = EventSchema.omit({
+  description: true,
+  terrain_profile: true,
+  surface_type: true,
+  logistics_support: true,
+  results_url: true,
+  regulations_url: true,
+  images: true,
+  circuits: true,
+  lastmod: true,
+  source_url: true,
+  faq: true,
+})
+export const EventSummariesSchema = z.array(EventSummarySchema)
+
+export function toEventSummary(event: Event): EventSummary {
+  return EventSummarySchema.parse(event)
+}
+
 export type Event = z.infer<typeof EventSchema>
-export type EventsArray = z.infer<typeof EventsArraySchema>
+export type EventSummary = z.infer<typeof EventSummarySchema>
+export type Subevent = z.infer<typeof SubeventSchema>
+export type PricePhase = z.infer<typeof PricePhaseSchema>
+export type EventLocation = z.infer<typeof EventLocationSchema>
 export type Coordinates = z.infer<typeof CoordinatesSchema>
 
-// Additional types for UI functionality
 export type GeolocationPermission = 'prompt' | 'granted' | 'denied'
 
-export interface EventFilters {
+export type DateRange = 'anytime' | 'next_week' | 'next_month' | 'next_3_months' | 'next_6_months'
+
+export const DateRangeLabel: Record<DateRange, string> = {
+  anytime: "Qualquer altura",
+  next_week: "Próxima semana",
+  next_month: "Próximo mês",
+  next_3_months: "Próximos 3 meses",
+  next_6_months: "Próximos 6 meses",
+}
+
+export const DistanceCategories: EventCategory[] = [
+  EventCategory.D10K,
+  EventCategory.D15K,
+  EventCategory.HalfMarathon,
+  EventCategory.Marathon,
+]
+
+export const TypeCategories: EventCategory[] = [
+  EventCategory.Run,
+  EventCategory.Trail,
+  EventCategory.Walk,
+  EventCategory.Kids,
+  EventCategory.SaintSilvester,
+]
+
+export const DistanceFilterLabel: Partial<Record<EventCategory, string>> = {
+  [EventCategory.D10K]: "10 km",
+  [EventCategory.D15K]: "10–21 km",
+  [EventCategory.HalfMarathon]: "Meia maratona",
+  [EventCategory.Marathon]: "Maratona",
+}
+
+
+export interface ListFilters {
   search: string
-  eventCategories: EventCategory[]
-  dateRange: 'anytime' | 'next_week' | 'next_month' | 'next_3_months' | 'next_6_months'
-  proximityRange: [number, number | null]
+  datePreset: DateRange
+  distances: EventCategory[]
+  types: EventCategory[]
+  district: number | null
+  // Max distance from proximityCenter, null = any
+  proximityKm: number | null
   proximityCenter: Coordinates | null
-  showEventsWithoutLocation: boolean
-  selectedDates?: Set<string> // Optional calendar date selection (YYYY-MM-DD format)
+  openOnly: boolean
 }
 
-export interface PaginationState {
-  currentPage: number
-  itemsPerPage: number
-  totalItems: number
-}
-
-// Calendar-specific types
-export interface EventDensity {
-  date: Date
-  eventCount: number
-  isWeekend: boolean
-  isHoliday: boolean
-  holidayName?: string
-  events: Event[] // Actual events for this date
-}
-
-export interface CalendarFilters extends EventFilters {
-  selectedDates: Set<string> // Required for calendar view
+export interface MapFilters {
+  eventCategories: EventCategory[]
+  dateRange: DateRange
+  selectedDistricts: number[]
 }

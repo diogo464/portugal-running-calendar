@@ -69,7 +69,7 @@ const nextConfig: NextConfig = {
               "form-action 'self'",
               "frame-ancestors 'none'",
               "manifest-src 'self'",
-              "worker-src 'self'",
+              "worker-src 'self' blob:",
             ].join('; '),
           },
         ],
@@ -121,9 +121,11 @@ const nextConfig: NextConfig = {
         chunks: 'all',
         cacheGroups: {
           vendor: {
-            test: /[\\/]node_modules[\\/]/,
+            // JS only: CSS pulled into this group gets emitted as a <script> tag.
+            test: /[\\/]node_modules[\\/].*\.[cm]?js$/,
             name: 'vendors',
-            chunks: 'all',
+            // Keep dynamically imported map libraries out of the bundle every page loads.
+            chunks: 'initial',
           },
         },
       }

@@ -3,30 +3,20 @@ import { join } from 'path'
 import { Event } from './types'
 import { District, validateDistrictsFile } from './district-types'
 import { getSiteName } from './site-config'
+import { distanceLabel } from './event-utils'
 
 let DISTRICTS: District[] = [];
 
+export const FULL_EVENTS_PATH = join(process.cwd(), '.generated/events.json')
+
+let EVENTS: Event[] | null = null
+
 /**
- * Server-side utility to read all events from the static events.json file
+ * All events with full details, written by scripts/build-data.ts.
  */
 export async function getAllEvents(): Promise<Event[]> {
-  const eventsPath = join(process.cwd(), 'public/events.json');
-  const eventsData = await readFile(eventsPath, 'utf-8');
-  return JSON.parse(eventsData) as Event[];
-}
-
-/**
- * Server-side utility to read a single event by ID from individual JSON file
- */
-export async function getEventById(eventId: number): Promise<Event | null> {
-  const eventPath = join(process.cwd(), 'public/events', `${eventId}.json`);
-
-  try {
-    const eventData = await readFile(eventPath, 'utf-8');
-    return JSON.parse(eventData) as Event;
-  } catch {
-    return null;
-  }
+  if (!EVENTS) EVENTS = JSON.parse(await readFile(FULL_EVENTS_PATH, 'utf-8')) as Event[]
+  return EVENTS
 }
 
 /**
@@ -52,59 +42,47 @@ export async function getUpcomingEventsN(n: number): Promise<Event[]> {
 }
 
 /**
- * Generate event URLs for sitemap
- */
-export async function getAllEventUrls(): Promise<Array<{ id: number; slug: string; lastModified?: Date }>> {
-  const events = await getAllEvents()
-
-  return events.map(event => ({
-    id: event.id,
-    slug: event.slug,
-    // We don't have lastModified in our data, so we'll use current date
-    lastModified: new Date()
-  }))
-}
-
-/**
  * Generate SEO-optimized title for event pages
  */
 export function generateEventTitle(event: Event): string {
-  const location = event.locality || event.location || 'Portugal'
+  const location = event.location.locality ?? event.location.name ?? 'Portugal'
   const siteName = getSiteName()
   return siteName ? `${event.name} - ${location} | ${siteName}` : `${event.name} - ${location}`
 }
 
 /**
- * Generate SEO-optimized description for event pages
+ * Meta description: date, place and distances first, then the source summary.
  */
 export function generateEventDescription(event: Event): string {
-  if (event.description_short) {
-    return event.description_short
-  }
+  const place = event.location.locality ?? event.location.name ?? event.location.region
+  const distances = [...new Set(event.subevents.map(distanceLabel).filter((d): d is string => d !== null))]
+  const facts = [
+    formatPortugueseDate(event.date),
+    place,
+    distances.length ? distances.join(', ') : null,
+  ].filter(Boolean).join(' · ')
+  const summary = event.description_short ?? plainText(event.description).split('\n')[0] ?? ''
+  return truncate(`${facts}. ${summary}`.trim(), 160)
+}
 
-  const location = event.locality || event.location || 'Portugal'
-  const dateStr = event.date ? ` em ${formatPortugueseDate(event.date)}` : ''
-  const siteName = getSiteName()
+function plainText(html: string): string {
+  return html.replace(/<\/p>\s*<p>/g, '\n').replace(/<[^>]+>/g, '')
+    .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+}
 
-  return siteName
-    ? `Evento de corrida em ${location}${dateStr}. Descubra mais detalhes e inscreva-se no ${siteName}.`
-    : `Evento de corrida em ${location}${dateStr}. Descubra mais detalhes sobre este evento.`
+function truncate(text: string, max: number): string {
+  if (text.length <= max) return text
+  const cut = text.slice(0, max - 1)
+  return cut.slice(0, cut.lastIndexOf(' ') > max * 0.6 ? cut.lastIndexOf(' ') : cut.length).replace(/[\s,.;:–-]+$/, '') + '…'
 }
 
 /**
  * Format date in Portuguese
  */
 function formatPortugueseDate(dateString: string): string {
-  try {
-    const date = new Date(dateString)
-    return new Intl.DateTimeFormat('pt-PT', {
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric'
-    }).format(date)
-  } catch {
-    return dateString
-  }
+  const [y, m, d] = dateString.split('-').map(Number)
+  return new Intl.DateTimeFormat('pt-PT', { day: 'numeric', month: 'long', year: 'numeric' })
+    .format(new Date(y, m - 1, d))
 }
 
 /**

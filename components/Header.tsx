@@ -1,219 +1,73 @@
 'use client'
 
-import { Heart, Map, Calendar, List, Menu, X } from "lucide-react"
+import { Heart, Map, CalendarDays, List, Route } from "lucide-react"
 import { usePathname } from "next/navigation"
 import Link from "next/link"
-import { useState } from "react"
-import { Button } from "@/components/ui/button"
 import { ThemeToggle } from "@/components/ThemeToggle"
+import { useSavedEvents } from "@/hooks/useSavedEvents"
+import { cn } from "@/lib/utils"
 
-interface HeaderProps {
-  savedEventIds: Set<number>
-}
+const NAV = [
+  { href: "/", label: "Lista", icon: List },
+  { href: "/calendar", label: "Calendário", icon: CalendarDays },
+  { href: "/map", label: "Mapa", icon: Map },
+]
 
-export function Header({ savedEventIds }: HeaderProps) {
+export function Header() {
   const pathname = usePathname()
-  const [isMenuOpen, setIsMenuOpen] = useState(false)
-
-  const isMapPage = pathname === '/map'
-  const isHomePage = pathname === '/'
-  const isCalendarPage = pathname === '/calendar'
+  const { savedEventIds } = useSavedEvents()
+  const isActive = (href: string) => href === "/" ? pathname === "/" : pathname.startsWith(href)
 
   return (
-    <div className="mb-6">
-      {/* Desktop Header */}
-      <div className="hidden md:flex items-center justify-between">
-        <div>
-          <Link href="/">
-            <h1 className="text-3xl font-bold cursor-pointer">
-              Portugal Run Calendar
-            </h1>
-          </Link>
-          <p className="text-muted-foreground">
-            Descubra os próximos eventos de corrida em Portugal
-          </p>
-        </div>
-        
-        <div className="flex items-center gap-2">
-          <ThemeToggle />
-          
-          {isHomePage ? (
-            <Button 
-              variant="outline" 
-              disabled
-              className="flex items-center gap-2 bg-muted"
-            >
-              <List className="h-4 w-4" />
-              Lista
-            </Button>
-          ) : (
-            <Link href="/">
-              <Button 
-                variant="outline" 
-                className="flex items-center gap-2"
-              >
-                <List className="h-4 w-4" />
-                Lista
-              </Button>
-            </Link>
-          )}
-          
-          {isCalendarPage ? (
-            <Button 
-              variant="outline" 
-              disabled
-              className="flex items-center gap-2 bg-muted"
-            >
-              <Calendar className="h-4 w-4" />
-              Calendário
-            </Button>
-          ) : (
-            <Link href="/calendar">
-              <Button 
-                variant="outline" 
-                className="flex items-center gap-2"
-              >
-                <Calendar className="h-4 w-4" />
-                Calendário
-              </Button>
-            </Link>
-          )}
-          
-          {isMapPage ? (
-            <Button 
-              variant="outline" 
-              disabled
-              className="flex items-center gap-2 bg-muted"
-            >
-              <Map className="h-4 w-4" />
-              Mapa
-            </Button>
-          ) : (
-            <Link href="/map">
-              <Button 
-                variant="outline" 
-                className="flex items-center gap-2"
-              >
-                <Map className="h-4 w-4" />
-                Mapa
-              </Button>
-            </Link>
-          )}
-          
-          <Link href="/saved">
-            <Button variant="outline" className="flex items-center gap-2">
-              <Heart className="h-4 w-4" />
-              Guardados ({savedEventIds.size})
-            </Button>
-          </Link>
-        </div>
-      </div>
+    <header className="bg-surface border-b border-border">
+      <div className="mx-auto max-w-[1260px] px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+        <Link href="/" className="flex items-center gap-3 text-foreground no-underline">
+          <span className="size-10 rounded-[10px] bg-inverse text-inverse-foreground flex items-center justify-center">
+            <Route className="size-[22px]" aria-hidden="true" />
+          </span>
+          <span className="flex flex-col">
+            <span className="font-display font-bold text-xl leading-tight"><span className="hidden sm:inline">Portugal </span>Run Calendar</span>
+            <span className="hidden sm:block text-[13px] text-muted-foreground">Todas as provas de corrida em Portugal</span>
+          </span>
+        </Link>
 
-      {/* Mobile Header */}
-      <div className="md:hidden">
-        <div className="flex items-center justify-between">
-          <div>
-            <Link href="/">
-              <h1 className="text-2xl font-bold cursor-pointer">
-                Run Calendar
-              </h1>
-            </Link>
-            <p className="text-sm text-muted-foreground">
-              Eventos de corrida em Portugal
-            </p>
-          </div>
-          
-          <div className="flex items-center gap-2">
-            <ThemeToggle />
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setIsMenuOpen(!isMenuOpen)}
-              className="p-2"
-              aria-label="Toggle menu"
-            >
-              {isMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
-            </Button>
-          </div>
-        </div>
-
-        {/* Mobile Menu */}
-        {isMenuOpen && (
-          <div className="mt-4 p-4 bg-background border rounded-lg shadow-lg">
-            <div className="flex flex-col gap-2">
-              {isHomePage ? (
-                <Button 
-                  variant="outline" 
-                  disabled
-                  className="flex items-center gap-2 justify-start bg-muted"
-                >
-                  <List className="h-4 w-4" />
-                  Lista
-                </Button>
-              ) : (
-                <Link href="/" onClick={() => setIsMenuOpen(false)}>
-                  <Button 
-                    variant="outline" 
-                    className="flex items-center gap-2 justify-start w-full"
-                  >
-                    <List className="h-4 w-4" />
-                    Lista
-                  </Button>
-                </Link>
-              )}
-              
-              {isCalendarPage ? (
-                <Button 
-                  variant="outline" 
-                  disabled
-                  className="flex items-center gap-2 justify-start bg-muted"
-                >
-                  <Calendar className="h-4 w-4" />
-                  Calendário
-                </Button>
-              ) : (
-                <Link href="/calendar" onClick={() => setIsMenuOpen(false)}>
-                  <Button 
-                    variant="outline" 
-                    className="flex items-center gap-2 justify-start w-full"
-                  >
-                    <Calendar className="h-4 w-4" />
-                    Calendário
-                  </Button>
-                </Link>
-              )}
-              
-              {isMapPage ? (
-                <Button 
-                  variant="outline" 
-                  disabled
-                  className="flex items-center gap-2 justify-start bg-muted"
-                >
-                  <Map className="h-4 w-4" />
-                  Mapa
-                </Button>
-              ) : (
-                <Link href="/map" onClick={() => setIsMenuOpen(false)}>
-                  <Button 
-                    variant="outline" 
-                    className="flex items-center gap-2 justify-start w-full"
-                  >
-                    <Map className="h-4 w-4" />
-                    Mapa
-                  </Button>
-                </Link>
-              )}
-              
-              <Link href="/saved" onClick={() => setIsMenuOpen(false)}>
-                <Button variant="outline" className="flex items-center gap-2 justify-start w-full">
-                  <Heart className="h-4 w-4" />
-                  Guardados ({savedEventIds.size})
-                </Button>
+        <nav aria-label="Vistas" className="order-3 md:order-2 w-full md:w-auto flex gap-1 p-1 bg-subtle rounded-xl">
+          {NAV.map(({ href, label, icon: Icon }) => {
+            const active = isActive(href)
+            return (
+              <Link
+                key={href}
+                href={href}
+                aria-current={active ? "page" : undefined}
+                className={cn(
+                  "flex-1 md:flex-none flex items-center justify-center gap-2 min-h-10 px-4 rounded-[9px] text-sm no-underline",
+                  active
+                    ? "bg-surface text-foreground font-semibold shadow-[0_1px_2px_rgba(0,0,0,0.08)]"
+                    : "text-muted-foreground font-medium hover:text-foreground"
+                )}
+              >
+                <Icon className="size-4" aria-hidden="true" />
+                {label}
               </Link>
-            </div>
-          </div>
-        )}
+            )
+          })}
+        </nav>
+
+        <div className="order-2 md:order-3 flex gap-2 items-center">
+          <ThemeToggle />
+          <Link
+            href="/saved"
+            aria-current={pathname === "/saved" ? "page" : undefined}
+            className="flex items-center gap-2 min-h-11 px-3.5 rounded-[10px] border border-border bg-surface text-foreground font-semibold text-sm no-underline hover:bg-subtle"
+          >
+            <Heart className="size-4" aria-hidden="true" />
+            <span className="hidden sm:inline">Guardados</span>
+            <span className="min-w-[22px] h-[22px] px-1.5 rounded-full bg-brand text-white text-xs flex items-center justify-center" aria-label={`${savedEventIds.size} guardados`}>
+              {savedEventIds.size}
+            </span>
+          </Link>
+        </div>
       </div>
-    </div>
+    </header>
   )
 }

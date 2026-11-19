@@ -1,139 +1,64 @@
-"use client"
+'use client'
 
-import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet'
-import { Icon } from 'leaflet'
-import 'leaflet/dist/leaflet.css'
-import { Coordinates } from '@/lib/types'
-import { Card, CardContent } from '@/components/ui/card'
-import { MapPin, AlertTriangle } from 'lucide-react'
+import { useEffect, useRef } from "react"
+import maplibregl from "maplibre-gl"
+import "maplibre-gl/dist/maplibre-gl.css"
+import { Coordinates } from "@/lib/types"
+import { useTheme } from "@/hooks/useTheme"
 
-// Fix for default Leaflet markers in React
-const defaultIcon = new Icon({
-  iconUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png',
-  iconRetinaUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png',
-  shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
-  iconSize: [25, 41],
-  iconAnchor: [12, 41],
-  popupAnchor: [1, -34],
-  shadowSize: [41, 41]
-})
-
-interface EventLocationMapProps {
-  coordinates: Coordinates | null
-  eventName: string
-  eventLocation: string
-  eventPage?: string | null
+const STYLES = {
+  light: "https://tiles.openfreemap.org/styles/positron",
+  dark: "https://tiles.openfreemap.org/styles/dark",
 }
 
-export function EventLocationMap({ 
-  coordinates, 
-  eventName, 
-  eventLocation,
-  eventPage 
-}: EventLocationMapProps) {
-  if (!coordinates) {
-    return (
-      <Card>
-        <CardContent className="p-6">
-          <div className="flex items-center gap-3 mb-4">
-            <MapPin className="h-5 w-5 text-muted-foreground" />
-            <h3 className="text-lg font-semibold">Localização no Mapa</h3>
-          </div>
-          
-          <div className="flex items-center gap-3 p-4 bg-muted rounded-lg">
-            <AlertTriangle className="h-5 w-5 text-yellow-500 flex-shrink-0" />
-            <div>
-              <p className="text-sm font-medium">Localização não disponível</p>
-              <p className="text-xs text-muted-foreground mt-1">
-                A localização exata deste evento não está disponível no mapa.
-              </p>
-              {eventPage && (
-                <p className="text-xs text-muted-foreground mt-1">
-                  Consulte a{' '}
-                  <a 
-                    href={eventPage} 
-                    target="_blank" 
-                    rel="noopener noreferrer"
-                    className="text-primary hover:underline"
-                  >
-                    página oficial do evento
-                  </a>
-                  {' '}para mais informações sobre a localização.
-                </p>
-              )}
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-    )
-  }
+interface EventLocationMapProps {
+  coordinates: Coordinates
+  label: string
+}
 
-  return (
-    <Card>
-      <CardContent className="p-6">
-        <div className="flex items-center gap-3 mb-4">
-          <MapPin className="h-5 w-5 text-muted-foreground" />
-          <h3 className="text-lg font-semibold">Localização no Mapa</h3>
-        </div>
-        
-        {/* Disclaimer */}
-        <div className="flex items-start gap-2 p-3 bg-yellow-50 dark:bg-yellow-950/20 border border-yellow-200 dark:border-yellow-800 rounded-lg mb-4">
-          <AlertTriangle className="h-4 w-4 text-yellow-600 dark:text-yellow-500 mt-0.5 flex-shrink-0" />
-          <div className="text-xs text-yellow-800 dark:text-yellow-200">
-            <p className="font-medium">Localização aproximada</p>
-            <p className="mt-1">
-              Esta localização é apenas indicativa. Por favor, confirme a localização exata na{' '}
-              {eventPage ? (
-                <a 
-                  href={eventPage} 
-                  target="_blank" 
-                  rel="noopener noreferrer"
-                  className="underline hover:no-underline"
-                >
-                  página oficial do evento
-                </a>
-              ) : (
-                'página oficial do evento'
-              )}.
-            </p>
-          </div>
-        </div>
+export default function EventLocationMap({ coordinates, label }: EventLocationMapProps) {
+  const container = useRef<HTMLDivElement>(null)
+  const map = useRef<maplibregl.Map | null>(null)
+  const appliedTheme = useRef<string | null>(null)
+  const { resolvedTheme } = useTheme()
 
-        {/* Map */}
-        <div className="w-full h-64 sm:h-80 rounded-lg overflow-hidden border">
-          <MapContainer
-            center={[coordinates.lat, coordinates.lon]}
-            zoom={13}
-            style={{ height: '100%', width: '100%' }}
-            dragging={false}
-            touchZoom={true}
-            doubleClickZoom={true}
-            scrollWheelZoom={true}
-            boxZoom={true}
-            keyboard={true}
-            zoomControl={true}
-          >
-            <TileLayer
-              attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-              url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-            />
-            <Marker 
-              position={[coordinates.lat, coordinates.lon]}
-              icon={defaultIcon}
-            >
-              <Popup>
-                <div className="text-sm">
-                  <p className="font-semibold">{eventName}</p>
-                  <p className="text-muted-foreground mt-1">{eventLocation}</p>
-                  <p className="text-xs text-muted-foreground mt-2">
-                    {coordinates.lat.toFixed(6)}, {coordinates.lon.toFixed(6)}
-                  </p>
-                </div>
-              </Popup>
-            </Marker>
-          </MapContainer>
-        </div>
-      </CardContent>
-    </Card>
-  )
+  useEffect(() => {
+    if (!container.current) return
+    const center: [number, number] = [coordinates.lon, coordinates.lat]
+    const instance = new maplibregl.Map({
+      container: container.current,
+      style: STYLES[resolvedTheme],
+      center,
+      zoom: 13,
+      scrollZoom: false,
+      attributionControl: { compact: true },
+    })
+    instance.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right")
+    instance.touchZoomRotate.disableRotation()
+    instance.dragRotate.disable()
+
+    const pin = document.createElement("div")
+    pin.className = "size-11 rounded-full bg-inverse text-inverse-foreground flex items-center justify-center shadow-[0_0_0_8px_rgba(24,24,27,0.12)]"
+    pin.innerHTML = '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"></path><circle cx="12" cy="10" r="3"></circle></svg>'
+    pin.setAttribute("role", "img")
+    pin.setAttribute("aria-label", label)
+    new maplibregl.Marker({ element: pin }).setLngLat(center).addTo(instance)
+
+    map.current = instance
+    appliedTheme.current = resolvedTheme
+    return () => {
+      instance.remove()
+      map.current = null
+    }
+    // Theme changes are handled by setStyle below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [coordinates.lat, coordinates.lon, label])
+
+  useEffect(() => {
+    if (!map.current || appliedTheme.current === resolvedTheme) return
+    appliedTheme.current = resolvedTheme
+    map.current.setStyle(STYLES[resolvedTheme])
+  }, [resolvedTheme])
+
+  return <div ref={container} className="h-[280px] w-full" aria-label={`Mapa: ${label}`} />
 }

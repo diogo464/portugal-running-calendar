@@ -50,3 +50,6 @@ next-env.d.ts
 /public/events.json
 /public/events/
 /public/image/
+
+# Full event data for the static build
+/.generated/

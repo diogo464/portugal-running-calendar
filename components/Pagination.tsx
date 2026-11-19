@@ -1,88 +1,65 @@
-import { ChevronLeft, ChevronRight } from "lucide-react"
-import { useState, useEffect } from "react"
-import { PaginationState } from "@/lib/types"
-import { getTotalPages } from "@/lib/utils"
-import { Button } from "@/components/ui/button"
+'use client'
 
-interface PaginationProps {
-  pagination: PaginationState
-  onPageChange: (page: number) => void
+import { ChevronLeft, ChevronRight } from "lucide-react"
+import { cn } from "@/lib/utils"
+
+export const PAGE_SIZE = 12
+
+export function pageCount(totalItems: number, pageSize = PAGE_SIZE): number {
+  return Math.max(1, Math.ceil(totalItems / pageSize))
 }
 
-export function Pagination({ pagination, onPageChange }: PaginationProps) {
-  const [maxPageNumbers, setMaxPageNumbers] = useState(5)
-  const totalPages = getTotalPages(pagination.totalItems, pagination.itemsPerPage)
+function pageWindow(page: number, total: number, size: number): number[] {
+  const count = Math.min(total, size)
+  const start = Math.min(Math.max(1, page - Math.floor(size / 2)), total - count + 1)
+  return Array.from({ length: count }, (_, i) => start + i)
+}
 
-  useEffect(() => {
-    const updatePageNumbers = () => {
-      if (window.innerWidth >= 768) {
-        setMaxPageNumbers(7)
-      } else if (window.innerWidth >= 640) {
-        setMaxPageNumbers(5)
-      } else {
-        setMaxPageNumbers(3)
-      }
-    }
+interface PaginationProps {
+  page: number
+  totalPages: number
+  onChange: (page: number) => void
+}
 
-    updatePageNumbers()
-    window.addEventListener('resize', updatePageNumbers)
-    return () => window.removeEventListener('resize', updatePageNumbers)
-  }, [])
+export function Pagination({ page, totalPages, onChange }: PaginationProps) {
+  if (totalPages <= 1) return null
 
-  if (totalPages <= 1) {
-    return null
-  }
+  const navButton = "min-h-11 px-3.5 rounded-[10px] border border-border-strong bg-surface text-sm font-medium flex items-center gap-1.5 hover:bg-subtle disabled:opacity-40 disabled:pointer-events-none"
+  const numberButton = (n: number, extra?: string) => (
+    <button
+      key={`${extra}-${n}`}
+      type="button"
+      onClick={() => onChange(n)}
+      aria-label={`Página ${n}`}
+      aria-current={n === page ? "page" : undefined}
+      className={cn(
+        "size-11 rounded-[10px] text-sm font-semibold tabular-nums",
+        n === page ? "bg-inverse text-inverse-foreground" : "border border-border-strong bg-surface hover:bg-subtle",
+        extra
+      )}
+    >
+      {n}
+    </button>
+  )
 
   return (
-    <div className="flex items-center justify-between w-full">
-      <Button
-        variant="outline"
-        size="sm"
-        disabled={pagination.currentPage === 1}
-        onClick={() => onPageChange(pagination.currentPage - 1)}
-      >
-        <ChevronLeft className="h-4 w-4 mr-1" />
-        Anterior
-      </Button>
-      
-      <div className="flex items-center space-x-1">
-        {/* Show page numbers - responsive count */}
-        {Array.from({ length: Math.min(totalPages, maxPageNumbers) }, (_, i) => {
-          let pageNum: number
-          
-          if (totalPages <= maxPageNumbers) {
-            pageNum = i + 1
-          } else if (pagination.currentPage <= Math.floor(maxPageNumbers / 2) + 1) {
-            pageNum = i + 1
-          } else if (pagination.currentPage >= totalPages - Math.floor(maxPageNumbers / 2)) {
-            pageNum = totalPages - maxPageNumbers + 1 + i
-          } else {
-            pageNum = pagination.currentPage - Math.floor(maxPageNumbers / 2) + i
-          }
-          
-          return (
-            <Button
-              key={pageNum}
-              variant={pageNum === pagination.currentPage ? "default" : "outline"}
-              size="sm"
-              onClick={() => onPageChange(pageNum)}
-              className="w-8 h-8 p-0"
-            >
-              {pageNum}
-            </Button>
-          )
-        })}
+    <div className="@container w-full">
+    <nav aria-label="Paginação" className="flex items-center justify-between gap-3">
+      <button type="button" className={navButton} disabled={page === 1} onClick={() => onChange(page - 1)}>
+        <ChevronLeft className="size-4" aria-hidden="true" />
+        <span className="hidden @lg:inline">Anterior</span>
+      </button>
+      <div className="flex items-center gap-1.5">
+        {/* Sized by the list's own width, which is narrow beside the map */}
+        {pageWindow(page, totalPages, 3).map(n => numberButton(n, "@md:hidden"))}
+        {pageWindow(page, totalPages, 5).map(n => numberButton(n, "hidden @md:block @2xl:hidden"))}
+        {pageWindow(page, totalPages, 7).map(n => numberButton(n, "hidden @2xl:block"))}
       </div>
-      
-      <Button
-        variant="outline"
-        size="sm"
-        disabled={pagination.currentPage === totalPages}
-        onClick={() => onPageChange(pagination.currentPage + 1)}
-      >
-        Próxima
-        <ChevronRight className="h-4 w-4 ml-1" />
-      </Button>
+      <button type="button" className={navButton} disabled={page === totalPages} onClick={() => onChange(page + 1)}>
+        <span className="hidden @lg:inline">Próxima</span>
+        <ChevronRight className="size-4" aria-hidden="true" />
+      </button>
+    </nav>
     </div>
   )
 }

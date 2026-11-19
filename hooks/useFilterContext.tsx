@@ -1,76 +1,49 @@
 'use client'
 
 import React, { createContext, useContext, useState, ReactNode } from 'react'
-import { EventCategory, EventFilters } from '@/lib/types'
+import { ListFilters, MapFilters } from '@/lib/types'
 
-// Map filters for simplified map page
-interface MapFilters {
-  eventCategories: EventCategory[]
-  dateRange: EventFilters['dateRange']
-  selectedDistricts: number[]
-}
-
-// Page-specific filter states
 interface FilterStates {
-  lista: EventFilters
-  calendario: EventFilters
+  lista: ListFilters
+  calendario: ListFilters
   mapa: MapFilters
 }
 
 interface FilterContextType {
-  filterStates: FilterStates
-  getFilters: (page: keyof FilterStates) => FilterStates[keyof FilterStates]
+  getFilters: <T extends keyof FilterStates>(page: T) => FilterStates[T]
   setFilters: <T extends keyof FilterStates>(page: T, filters: FilterStates[T]) => void
 }
 
-// Default filter states
-const defaultListaFilters: EventFilters = {
+export const defaultListFilters: ListFilters = {
   search: "",
-  eventCategories: [],
-  dateRange: "anytime",
-  proximityRange: [0, null],
+  datePreset: "anytime",
+  distances: [],
+  types: [],
+  district: null,
+  proximityKm: null,
   proximityCenter: null,
-  showEventsWithoutLocation: true
+  openOnly: false,
 }
 
-const defaultCalendarioFilters: EventFilters = {
-  search: "",
-  eventCategories: [],
-  dateRange: "anytime",
-  proximityRange: [0, null],
-  proximityCenter: null,
-  showEventsWithoutLocation: true,
-  selectedDates: new Set<string>()
-}
-
-const defaultMapaFilters: MapFilters = {
-  eventCategories: [],
-  dateRange: 'anytime',
-  selectedDistricts: []
+const defaultFilterStates: FilterStates = {
+  lista: defaultListFilters,
+  calendario: defaultListFilters,
+  mapa: { eventCategories: [], dateRange: 'anytime', selectedDistricts: [] },
 }
 
 const FilterContext = createContext<FilterContextType | undefined>(undefined)
 
 export function FilterProvider({ children }: { children: ReactNode }) {
-  const [filterStates, setFilterStates] = useState<FilterStates>({
-    lista: defaultListaFilters,
-    calendario: defaultCalendarioFilters,
-    mapa: defaultMapaFilters
-  })
+  const [filterStates, setFilterStates] = useState<FilterStates>(defaultFilterStates)
 
-  const getFilters = (page: keyof FilterStates) => {
-    return filterStates[page]
-  }
+  const getFilters = <T extends keyof FilterStates>(page: T) => filterStates[page]
 
   const setFilters = <T extends keyof FilterStates>(page: T, filters: FilterStates[T]) => {
-    setFilterStates(prev => ({
-      ...prev,
-      [page]: filters
-    }))
+    setFilterStates(prev => ({ ...prev, [page]: filters }))
   }
 
   return (
-    <FilterContext.Provider value={{ filterStates, getFilters, setFilters }}>
+    <FilterContext.Provider value={{ getFilters, setFilters }}>
       {children}
     </FilterContext.Provider>
   )

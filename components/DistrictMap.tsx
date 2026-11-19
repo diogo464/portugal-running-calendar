@@ -7,8 +7,8 @@ import 'leaflet/dist/leaflet.css'
 const DynamicMap = dynamic(() => import('./DistrictMapInner'), { 
   ssr: false,
   loading: () => (
-    <div className="bg-gray-100 rounded-lg flex items-center justify-center h-full">
-      <div className="text-gray-500">A carregar mapa...</div>
+    <div className="bg-subtle flex items-center justify-center h-full">
+      <div className="text-muted-foreground">A carregar mapa...</div>
     </div>
   )
 })

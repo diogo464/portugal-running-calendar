@@ -1,6 +1,7 @@
 import { Metadata } from 'next'
 import { HomepageClient } from '@/components/HomepageClient'
-import { getUpcomingEventsN } from '@/lib/server-utils'
+import { getAllDistricts, getUpcomingEventsN } from '@/lib/server-utils'
+import { toEventSummary } from '@/lib/types'
 import { getSiteUrl } from '@/lib/utils'
 import { getSiteConfig } from '@/lib/site-config'
 
@@ -53,7 +54,8 @@ export const metadata: Metadata = {
 }
 
 export default async function Home() {
-  const initialEvents = await getUpcomingEventsN(12);
+  const [initialEvents, districts] = await Promise.all([getUpcomingEventsN(12), getAllDistricts()])
+  const districtOptions = districts.map(({ code, name }) => ({ code, name })).sort((a, b) => a.name.localeCompare(b.name, 'pt'))
 
   return (
     <>
@@ -67,14 +69,6 @@ export default async function Home() {
             name: siteConfig.name || 'Eventos de Corrida em Portugal',
             description: 'Eventos de corrida em Portugal',
             url: getSiteUrl(),
-            potentialAction: {
-              '@type': 'SearchAction',
-              target: {
-                '@type': 'EntryPoint',
-                urlTemplate: `${getSiteUrl()}/?search={search_term_string}`
-              },
-              'query-input': 'required name=search_term_string'
-            },
             publisher: siteConfig.name ? {
               '@type': 'Organization',
               name: siteConfig.name,
@@ -85,7 +79,7 @@ export default async function Home() {
       />
 
       {/* Client-side interactive wrapper with server-rendered initial data */}
-      <HomepageClient initialEvents={initialEvents} />
+      <HomepageClient initialEvents={initialEvents.map(toEventSummary)} districts={districtOptions} />
     </>
   )
 }

@@ -1,131 +1,9 @@
 import { clsx, type ClassValue } from "clsx"
 import { twMerge } from "tailwind-merge"
-import { addMonths, addWeeks, isAfter, isBefore, parseISO } from "date-fns"
-import { Event, EventFilters, Coordinates } from "./types"
+import { Coordinates } from "./types"
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
-}
-
-export function formatDistance(meters: number): string {
-  if (meters >= 1000) {
-    const km = meters / 1000
-    return km % 1 === 0 ? `${km}km` : `${km.toFixed(1)}km`
-  }
-  return `${meters}m`
-}
-
-export function formatDate(dateString: string | null): string {
-  if (!dateString) return "Data não disponível"
-
-  try {
-    const date = parseISO(dateString)
-    return new Intl.DateTimeFormat('pt-PT', {
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric'
-    }).format(date)
-  } catch {
-    return "Data inválida"
-  }
-}
-
-export function formatDateRange(startDate: string | null, endDate: string | null): string {
-  if (!startDate) return "Datas não disponíveis"
-
-  const start = formatDate(startDate)
-  if (!endDate || startDate === endDate) return start
-
-  const end = formatDate(endDate)
-  return `${start} - ${end}`
-}
-
-export function getDateRangeFilter(range: EventFilters['dateRange']): { start: Date; end: Date | null } {
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
-
-  switch (range) {
-    case 'next_week':
-      return { start: today, end: addWeeks(today, 1) }
-    case 'next_month':
-      return { start: today, end: addMonths(today, 1) }
-    case 'next_3_months':
-      return { start: today, end: addMonths(today, 3) }
-    case 'next_6_months':
-      return { start: today, end: addMonths(today, 6) }
-    case 'anytime':
-    default:
-      return { start: today, end: null }
-  }
-}
-
-export function filterEvents(events: Event[], filters: EventFilters): Event[] {
-  const { start: dateStart, end: dateEnd } = getDateRangeFilter(filters.dateRange)
-
-  return events.filter(event => {
-    // Selected dates filter (calendar view) - takes precedence over date range
-    if (filters.selectedDates && filters.selectedDates.size > 0) {
-      if (event.date) {
-        const eventDateString = event.date // Already in YYYY-MM-DD format
-        if (!filters.selectedDates.has(eventDateString)) return false
-      } else {
-        return false // No date means it can't match selected dates
-      }
-    } else {
-      // Regular date range filter (only when no specific dates are selected)
-      // Filter out past events
-      if (event.date) {
-        const eventDate = parseISO(event.date)
-        if (isBefore(eventDate, dateStart)) return false
-      }
-      
-      if (dateEnd && event.date) {
-        const eventDate = parseISO(event.date)
-        if (isAfter(eventDate, dateEnd)) return false
-      }
-    }
-
-    // Search filter (case insensitive)
-    if (filters.search && !event.name.toLowerCase().includes(filters.search.toLowerCase())) {
-      return false
-    }
-
-    // Event type filter
-    if (filters.eventCategories.length > 0) {
-      const hasMatchingType = event.categories.some(type =>
-        filters.eventCategories.includes(type as never)
-      )
-      if (!hasMatchingType) return false
-    }
-
-    // Proximity filter
-    if (filters.proximityCenter) {
-      const [minProximity, maxProximity] = filters.proximityRange
-
-      if (!event.coordinates) {
-        // Event has no location - only show if the checkbox is checked
-        return filters.showEventsWithoutLocation
-      }
-
-      // Calculate distance from user to event
-      const distanceToEvent = calculateDistance(filters.proximityCenter, event.coordinates)
-
-      if (distanceToEvent < minProximity) return false
-      if (maxProximity !== null && distanceToEvent > maxProximity) return false
-    }
-
-    return true
-  })
-}
-
-export function paginate<T>(items: T[], page: number, itemsPerPage: number): T[] {
-  const startIndex = (page - 1) * itemsPerPage
-  const endIndex = startIndex + itemsPerPage
-  return items.slice(startIndex, endIndex)
-}
-
-export function getTotalPages(totalItems: number, itemsPerPage: number): number {
-  return Math.ceil(totalItems / itemsPerPage)
 }
 
 /**
@@ -147,17 +25,6 @@ export function calculateDistance(from: Coordinates, to: Coordinates): number {
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
 
   return R * c
-}
-
-/**
- * Format distance for display (converts meters to km when appropriate)
- */
-export function formatDistanceFromMeters(meters: number): string {
-  if (meters >= 1000) {
-    const km = meters / 1000
-    return `${Math.round(km)}km`
-  }
-  return `${Math.round(meters)}m`
 }
 
 /**
@@ -252,36 +119,6 @@ export function getPortugueseHolidays(year: number): Array<{ date: string; name:
   return holidaysData[year] || []
 }
 
-// Check if a date is a Portuguese holiday
-export function isPortugueseHoliday(date: string, year: number): { isHoliday: boolean; name?: string } {
-  const holidays = getPortugueseHolidays(year)
-  const holiday = holidays.find(h => h.date === date)
-  return {
-    isHoliday: !!holiday,
-    name: holiday?.name
-  }
-}
-
-// Get event density color based on count and day type
-export function getEventDensityColor(count: number, isWeekend: boolean, isHoliday: boolean): string {
-  if (isHoliday) {
-    return "bg-red-500 text-white" // Holiday events
-  }
-
-  if (isWeekend) {
-    if (count >= 10) return "bg-blue-600 text-white"
-    if (count >= 5) return "bg-blue-500 text-white"
-    if (count >= 2) return "bg-blue-400 text-white"
-    if (count >= 1) return "bg-blue-300 text-gray-800"
-    return "bg-gray-100 text-gray-600"
-  } else {
-    if (count >= 5) return "bg-gray-500 text-white"
-    if (count >= 3) return "bg-gray-400 text-white"
-    if (count >= 1) return "bg-gray-300 text-gray-800"
-    return "bg-gray-100 text-gray-600"
-  }
-}
-
 // Format date key for calendar selection
 export function formatDateKey(date: Date): string {
   const year = date.getFullYear()
@@ -290,38 +127,12 @@ export function formatDateKey(date: Date): string {
   return `${year}-${month}-${day}`
 }
 
-// Get days in month
-export function getDaysInMonth(month: number, year: number): number {
-  return new Date(year, month + 1, 0).getDate()
-}
-
-// Get first day of month (0 = Sunday, 1 = Monday, etc.)
-export function getFirstDayOfMonth(month: number, year: number): number {
-  return new Date(year, month, 1).getDay()
-}
-
-// Month names in Portuguese
-export const monthNames = [
-  "Janeiro",
-  "Fevereiro",
-  "Março",
-  "Abril",
-  "Maio",
-  "Junho",
-  "Julho",
-  "Agosto",
-  "Setembro",
-  "Outubro",
-  "Novembro",
-  "Dezembro",
-]
-
 /**
  * Generate URL for an event page
  * @param event Event object with slug property
  * @returns URL string for the event page
  */
-export function getEventUrl(event: Event): string {
+export function getEventUrl(event: { slug: string }): string {
   return `/event/${event.slug}`
 }
 
