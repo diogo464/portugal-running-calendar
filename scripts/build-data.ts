@@ -1,16 +1,18 @@
 import { writeFile, mkdir, readFile, readdir, access, constants } from 'fs/promises'
 import { join } from 'path'
 import { createHash } from 'crypto'
-import { exec } from 'child_process'
+import { execFile } from 'child_process'
 import { promisify } from 'util'
 import assert from 'assert'
 import { CoordinatesSchema, Event, EventCategoryFromString, EventCircuitFromString, EventSchema } from '../lib/types'
 import { getAllDistricts } from '../lib/server-utils'
 
-const execAsync = promisify(exec)
+import { isHtmlEventData, processHtmlEvent, readEventInput } from './html-event'
+
+const execAsync = promisify(execFile)
 
 function getPortugalRunningDataDir(): string {
-  return join(process.cwd(), "portugal-running-data");
+  return process.env.PORTUGAL_RUNNING_DATA_DIR || join(process.cwd(), "portugal-running-data");
 }
 
 async function fileExists(filePath: string): Promise<boolean> {
@@ -47,10 +49,8 @@ async function processImage(imagePath: string, outputDir: string): Promise<strin
   }
 
   // Convert image to WebP using ImageMagick
-  const convertCmd = `convert "${imagePath}" "${outputPath}"`;
-
   try {
-    await execAsync(convertCmd);
+    await execAsync('convert', [imagePath, outputPath]);
     console.log(`  ✓ Converted image: ${hash}.webp`);
     return `/image/${hash}.webp`;
   } catch (error) {
@@ -78,18 +78,28 @@ function parseEventDate(rawDate: string): string {
 
 async function processAllEvents(): Promise<Event[]> {
   const eventsDir = join(getPortugalRunningDataDir(), "events");
-  const eventDirs = await readdir(eventsDir);
+  const eventDirs = (await readdir(eventsDir, { withFileTypes: true }))
+    .filter(entry => entry.isDirectory() && !entry.name.startsWith('.'))
+    .map(entry => entry.name).sort();
 
   // Ensure image output directory exists
   const imageOutputDir = join(process.cwd(), 'public/image');
   await mkdir(imageOutputDir, { recursive: true });
 
   const events: Event[] = []
+  let rawSnapshots = 0;
 
   for (const eventDirName of eventDirs) {
     const eventDir = join(eventsDir, eventDirName);
+    const sourceData = await readEventInput(eventDir);
+    if (sourceData === undefined) { rawSnapshots++; continue; }
     console.log(`Processing event: ${eventDirName}`);
+    if (isHtmlEventData(sourceData)) {
+      events.push(await processHtmlEvent(eventDir, sourceData, imageOutputDir));
+      continue;
+    }
 
+    // Legacy snapshot support during the transition. Required metadata still fails hard.
     // required files
     const categoriesPath = join(eventDir, 'categories');
     const circuitsPath = join(eventDir, 'circuits');
@@ -193,6 +203,7 @@ async function processAllEvents(): Promise<Event[]> {
   // Sort events by date, earliest first
   events.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
 
+  if (rawSnapshots) console.warn(`Skipped ${rawSnapshots} raw HTML snapshots without published event data.`);
   return events;
 }
 
