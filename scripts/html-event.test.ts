@@ -28,6 +28,16 @@ test('new data maps to calendar schema without changing calendar days', () => {
   assert.equal(event.district_code, null)
 })
 
+test('race days outside the published dates widen the event', () => {
+  const race = (date: string | null) => ({ name: date ?? 'sem data', date, time: null, pricing: [] })
+  const widened = adaptHtmlEvent({ ...data, date_end: '2026-11-29', subevents: [race('2026-11-28'), race('2026-11-30'), race(null)] }, [])
+  assert.equal(widened.date, '2026-11-28')
+  assert.equal(widened.date_end, '2026-11-30')
+  const sameDay = adaptHtmlEvent({ ...data, subevents: [race('2026-11-29')] }, [])
+  assert.equal(sameDay.date, '2026-11-29')
+  assert.equal(sameDay.date_end, null)
+})
+
 test('subevents and price phases are normalized to explicit nulls', () => {
   const event = adaptHtmlEvent({ ...data, subevents: [{
     name: 'Meia Maratona (21 km)', date: '2026-11-29', time: '10:00',

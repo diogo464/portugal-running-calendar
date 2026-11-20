@@ -181,9 +181,14 @@ export function adaptHtmlEvent(raw: unknown, images: string[], lastmod?: string 
     region: data.location?.region ?? null,
     country: data.location?.country ?? null,
   }
+  // The source only publishes an explicit endDate, so race days outside it widen the event.
+  const days = [data.date, data.date_end, ...(data.subevents ?? []).flatMap(s => [s.date, s.date_end])]
+    .filter((day): day is string => !!day).sort()
+  const start = days[0]
+  const end = days[days.length - 1]
   return EventSchema.parse({
     id: data.id, slug: data.slug, name: data.title,
-    date: data.date, date_end: data.date_end ?? null,
+    date: start, date_end: end > start ? end : data.date_end ?? null,
     lastmod: modified, categories: data.categories, circuits: data.circuits, images,
     description: descriptionHtml(data.description), description_short: data.short_description ?? null,
     organizer: data.organizer ?? null,
