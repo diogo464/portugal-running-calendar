@@ -4,8 +4,8 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { ChevronLeft, ChevronRight } from "lucide-react"
 import { EventSummary, ListFilters } from "@/lib/types"
 import {
-  countActiveFilters, distanceToEvent, formatShortDate, matchesFilters, MONTHS_LONG, pluralProvas, WEEKDAYS_LONG,
-  WEEKDAYS_SHORT, weekdayIndex,
+  addDays, countActiveFilters, distanceToEvent, eventEnd, formatShortDate, matchesFilters, MONTHS_LONG, pluralProvas,
+  WEEKDAYS_LONG, WEEKDAYS_SHORT, weekdayIndex,
 } from "@/lib/event-utils"
 import { cn, formatDateKey, getPortugueseHolidays } from "@/lib/utils"
 import { useEvents } from "@/hooks/useEvents"
@@ -15,7 +15,7 @@ import { useFilterLocation } from "@/hooks/useFilterLocation"
 import { PageLayout } from "@/components/PageLayout"
 import { SegmentedControl } from "@/components/Chips"
 import { DistrictOption, ListFiltersPanel } from "@/components/ListFiltersPanel"
-import { EventDayGroup, groupByDay } from "@/components/EventDayGroup"
+import { DayGroup, EventDayGroup } from "@/components/EventDayGroup"
 import { PAGE_SIZE, pageCount, Pagination } from "@/components/Pagination"
 
 type View = "month" | "year"
@@ -58,17 +58,23 @@ interface Stats {
   busiest: { day: string, count: number } | null
 }
 
+// Multi-day events appear on each day they span but count once in total and weekendPct.
 function computeStats(byDay: Map<string, EventSummary[]>, prefix: string): Stats {
-  let total = 0, weekend = 0, days = 0
+  const all = new Set<number>(), weekend = new Set<number>()
+  let days = 0
   let busiest: Stats["busiest"] = null
   for (const [day, events] of byDay) {
     if (!day.startsWith(prefix)) continue
-    total += events.length
     days += 1
-    if (weekdayIndex(day) >= 5) weekend += events.length
+    const isWeekend = weekdayIndex(day) >= 5
+    for (const event of events) {
+      all.add(event.id)
+      if (isWeekend) weekend.add(event.id)
+    }
     if (!busiest || events.length > busiest.count) busiest = { day, count: events.length }
   }
-  return { total, weekendPct: total ? Math.round(weekend / total * 100) : 0, days, busiest }
+  const total = all.size
+  return { total, weekendPct: total ? Math.round(weekend.size / total * 100) : 0, days, busiest }
 }
 
 export function CalendarView({ districts }: { districts: DistrictOption[] }) {
@@ -98,9 +104,12 @@ export function CalendarView({ districts }: { districts: DistrictOption[] }) {
     if (!today) return map
     for (const event of events) {
       if (!matchesFilters(event, filters, today)) continue
-      const list = map.get(event.date)
-      if (list) list.push(event)
-      else map.set(event.date, [event])
+      const end = eventEnd(event)
+      for (let day = event.date; day <= end; day = addDays(day, 1)) {
+        const list = map.get(day)
+        if (list) list.push(event)
+        else map.set(day, [event])
+      }
     }
     return map
   }, [events, filters, today])
@@ -135,9 +144,15 @@ export function CalendarView({ districts }: { districts: DistrictOption[] }) {
     return next
   })
 
-  const selectedEvents = [...selected].sort().flatMap(day => byDay.get(day) ?? [])
-  const totalPages = pageCount(selectedEvents.length)
-  const pageGroups = groupByDay(selectedEvents.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE))
+  const selectedEntries = [...selected].sort().flatMap(day => (byDay.get(day) ?? []).map(event => ({ day, event })))
+  const selectedCount = new Set(selectedEntries.map(entry => entry.event.id)).size
+  const totalPages = pageCount(selectedEntries.length)
+  const pageGroups: DayGroup[] = []
+  for (const { day, event } of selectedEntries.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)) {
+    const last = pageGroups[pageGroups.length - 1]
+    if (last?.day === day) last.events.push(event)
+    else pageGroups.push({ day, events: [event] })
+  }
   const changePage = (next: number) => {
     setPage(next)
     listTop.current?.scrollIntoView({ block: "start" })
@@ -299,13 +314,13 @@ export function CalendarView({ districts }: { districts: DistrictOption[] }) {
               <>
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <span className="text-sm text-muted-foreground">
-                    {selected.size === 1 ? "1 dia selecionado" : `${selected.size} dias selecionados`} · {pluralProvas(selectedEvents.length)}
+                    {selected.size === 1 ? "1 dia selecionado" : `${selected.size} dias selecionados`} · {pluralProvas(selectedCount)}
                   </span>
                   <button type="button" onClick={() => setSelected(new Set())} className="min-h-11 text-sm font-medium text-brand-fg hover:underline">
                     Limpar seleção
                   </button>
                 </div>
-                {selectedEvents.length === 0 && (
+                {selectedCount === 0 && (
                   <p className="m-0 p-5 rounded-2xl bg-surface border border-border text-sm text-fg-2">Sem provas nos dias selecionados.</p>
                 )}
                 {pageGroups.map(group => (
