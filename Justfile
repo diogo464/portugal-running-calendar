@@ -50,7 +50,10 @@ update-data:
         git commit -m "updated portugal-running-data submodule"
     fi
 
-build: update-data build-static build-image
+test-data:
+    ./node_modules/.bin/tsx --test scripts/html-event.test.ts
+
+build: update-data test-data build-static build-image
     git push
 
 ci: build

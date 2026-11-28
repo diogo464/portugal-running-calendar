@@ -3,6 +3,7 @@ import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import test from 'node:test'
+import { EventCircuits, EventCircuitFromDisplayName, EventCircuitToDisplayName } from '../lib/types'
 import { adaptHtmlEvent, descriptionHtml, processHtmlEvent, readEventInput, resolveDistrict, DistrictShape } from './html-event'
 
 const data = {
@@ -26,6 +27,27 @@ test('new data maps to calendar schema without changing calendar days', () => {
   assert.deepEqual(event.images, ['/image/cover.webp'])
   assert.deepEqual(event.subevents, [])
   assert.equal(event.district_code, null)
+})
+
+test('every circuit ID emitted by the pinned data registry is accepted and has a distinct display name', async () => {
+  const root = process.env.PORTUGAL_RUNNING_DATA_DIR || join(process.cwd(), 'portugal-running-data')
+  const registry: Record<string, string> = JSON.parse(await readFile(join(root, 'circuit-ids.json'), 'utf8'))
+  const ids = [...new Set(Object.values(registry))].sort()
+  assert.deepEqual([...EventCircuits].sort(), ids)
+  const event = adaptHtmlEvent({ ...data, circuits: ids }, [])
+  assert.deepEqual(event.circuits, ids)
+  for (const id of event.circuits) {
+    const label = EventCircuitToDisplayName(id)
+    assert.ok(label.trim())
+    assert.equal(EventCircuitFromDisplayName(label), id)
+  }
+  assert.throws(() => adaptHtmlEvent({ ...data, circuits: ['unreviewed-new-circuit'] }, []))
+})
+
+test('approximate race gains retain the approximation in published notes', () => {
+  const notes = ['⛰️ ~300 m D+', '⛰️ ~456 m D+']
+  const subevents = notes.map(note => ({ name: 'Trail', date: null, time: null, pricing: [], schedule_notes: [note] }))
+  assert.deepEqual(adaptHtmlEvent({ ...data, subevents }, []).subevents.map(s => s.notes), notes.map(note => [note]))
 })
 
 test('race days outside the published dates widen the event', () => {
